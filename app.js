@@ -1,9 +1,9 @@
-/* Carnet Leonida — logique de l'application (prototype local, sans serveur). */
+/* Carnet Leonida — logique de l'application (100 % local, sans serveur). */
 (function () {
   'use strict';
   const D = window.LC_DATA;
   const KEY = 'carnet-leonida-v1';
-  const APP_VERSION = '0.1.0';
+  const APP_VERSION = '0.2.0';
 
   // ---------- Utilitaires ----------
   const $ = (s, el) => (el || document).querySelector(s);
@@ -34,7 +34,7 @@
     { id: 'equipement', title: 'Outils et équipement', desc: 'Données à compléter.', icon: '⚒', kind: 'custom', cat: 'equipement', todo: 'Pas encore de liste vérifiée des outils et de l\'équipement. Tu peux ajouter tes propres fiches.' },
     { id: 'accessoires', title: 'Accessoires', desc: 'Données à compléter.', icon: '◐', kind: 'custom', cat: 'accessoires', todo: 'Pas encore de liste vérifiée des accessoires (vêtements, bijoux…). Tu peux ajouter tes propres fiches.' },
     { id: 'profil', title: 'Profil criminel', desc: 'Les 5 niveaux et ce qui les fait changer.', icon: '☯', kind: 'profile' },
-    { id: 'carte', title: 'Carte et lieux', desc: 'Régions officielles + tes repères personnels.', icon: '⌖', kind: 'map' },
+    { id: 'carte', title: 'Carte et lieux', desc: 'Carte schématique interactive : régions, coffres, missions, tes marqueurs.', icon: '⌖', kind: 'map' },
     { id: 'sources', title: 'Sources et données', desc: 'D\'où viennent les données, et ce qui reste à compléter.', icon: 'ℹ', kind: 'sources' },
   ];
   const toolById = (id) => TOOLS.find((t) => t.id === id);
@@ -76,7 +76,9 @@
     d.routes = arr(o.routes).map((r) => ({ id: r.id, name: String(r.name || 'Sans nom'), created: r.created || null, stops: arr(r.stops).map((s) => ({ id: s.id, label: String(s.label || ''), ref: typeof s.ref === 'string' ? s.ref : null, done: !!s.done })) }));
     d.goals = arr(o.goals).map((g) => ({ id: g.id, title: String(g.title || ''), target: Math.max(1, parseInt(g.target, 10) || 1), value: Math.max(0, parseInt(g.value, 10) || 0), done: !!g.done, note: String(g.note || '') }));
     d.custom = arr(o.custom).map((c) => ({ id: c.id, cat: String(c.cat || 'perso'), name: String(c.name || ''), group: String(c.group || ''), detail: String(c.detail || '') }));
-    d.places = arr(o.places).map((p) => ({ id: p.id, name: String(p.name || ''), region: String(p.region || ''), note: String(p.note || '') }));
+    d.places = arr(o.places).map((p) => { const q = { id: p.id, name: String(p.name || ''), region: String(p.region || ''), note: String(p.note || '') };
+      if (typeof p.x === 'number' && isFinite(p.x)) q.x = p.x; if (typeof p.y === 'number' && isFinite(p.y)) q.y = p.y;
+      if (typeof p.color === 'string') q.color = p.color; if (typeof p.cat === 'string') q.cat = p.cat; return q; });
     d.recent = Array.isArray(o.recent) ? o.recent.filter((i) => typeof i === 'string').slice(0, 20) : [];
     d.settings = Object.assign(d.settings, obj(o.settings));
     d.updatedAt = o.updatedAt || null;
@@ -129,10 +131,11 @@
     if (isSpoiler(x)) tags.push('<span class="badge spoil">spoil</span>');
     if (S.notes[x.id]) tags.push('<span class="badge">note</span>');
     if (x._type === 'Code de triche' && x.controls && x.controls !== 'TBA') tags.push('<span class="badge">combinaison publiée</span>');
+    const q = opts.q || '';
     return '<div class="item' + (done ? ' done' : '') + '" data-id="' + esc(x.id) + '">' +
       '<button class="check" data-act="done" data-id="' + esc(x.id) + '" aria-pressed="' + done + '" aria-label="Marquer comme fait">' + (done ? '✓' : '') + '</button>' +
-      '<div class="it-body" data-act="open" data-id="' + esc(x.id) + '"><div class="it-title' + (hide ? ' spoilerbox' : '') + '">' + esc(x.name) + '</div>' +
-      '<div class="it-sub' + (hide ? ' spoilerbox' : '') + '">' + esc(subtitle(x)) + '</div>' +
+      '<div class="it-body" data-act="open" data-id="' + esc(x.id) + '"><div class="it-title' + (hide ? ' spoilerbox' : '') + '">' + (q && !hide ? highlight(x.name, q) : esc(x.name)) + '</div>' +
+      '<div class="it-sub' + (hide ? ' spoilerbox' : '') + '">' + (q && !hide ? highlight(subtitle(x), q) : esc(subtitle(x))) + '</div>' +
       (tags.length ? '<div class="it-tags">' + tags.join('') + '</div>' : '') + '</div>' +
       '<button class="fav" data-act="fav" data-id="' + esc(x.id) + '" aria-pressed="' + fav + '" aria-label="Favori">' + (fav ? '★' : '☆') + '</button></div>';
   }
@@ -140,11 +143,11 @@
   function listHeader(items, title, desc) {
     const d = items.filter((x) => isDone(x.id)).length;
     return '<h1>' + esc(title) + '</h1>' + (desc ? '<p class="muted small">' + esc(desc) + '</p>' : '') +
-      '<div class="row between small muted"><span>' + items.length + ' élément' + (items.length > 1 ? 's' : '') + '</span><span>' + d + ' / ' + items.length + ' faits (' + pct(d, items.length) + ' %)</span></div>' + progressBar(d, items.length);
+      '<div class="row between small muted"><span>' + items.length + ' élément' + (items.length > 1 ? 's' : '') + '</span><span data-lh-count>' + d + ' / ' + items.length + ' faits (' + pct(d, items.length) + ' %)</span></div>' + progressBar(d, items.length).replace('class="progress"', 'class="progress" data-lh-bar');
   }
   function filterBar(key, groups, extra) {
     const st = ui[key] || (ui[key] = { q: '', group: '', status: 'all' });
-    let h = '<div class="toolbar"><input class="searchbox" type="search" placeholder="Rechercher…" value="' + esc(st.q) + '" data-filter-q="' + key + '" aria-label="Rechercher dans la liste">';
+    let h = '<div class="toolbar"><div class="searchwrap">' + searchIcon + '<input class="searchbox" type="search" placeholder="Rechercher…" value="' + esc(st.q) + '" data-filter-q="' + key + '" aria-label="Rechercher dans la liste" autocomplete="off"></div>';
     if (groups && groups.length > 1) {
       h += '<div class="chips"><button class="chip" data-filter-g="' + key + '" data-val="" aria-pressed="' + (st.group === '') + '">Tout</button>' +
         groups.map((g) => '<button class="chip" data-filter-g="' + key + '" data-val="' + esc(g) + '" aria-pressed="' + (st.group === g) + '">' + esc(g) + '</button>').join('') + '</div>';
@@ -165,28 +168,64 @@
       return true;
     });
   }
+  function highlight(text, q) {
+    const t = String(text == null ? '' : text); q = String(q || '').trim();
+    if (!q) return esc(t);
+    const nt = norm(t), nq = norm(q);
+    if (nt.length !== t.length) return esc(t); // normalisation qui change la longueur : pas de surlignage
+    let out = '', i = 0, j;
+    while ((j = nt.indexOf(nq, i)) !== -1) { out += esc(t.slice(i, j)) + '<mark>' + esc(t.slice(j, j + nq.length)) + '</mark>'; i = j + nq.length; }
+    return out + esc(t.slice(i));
+  }
+  const searchIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>';
   const textOf = (x) => [x.name, x.alt, x.group, x.summary, x.detail, x.unlock, x.effect, x.controls, x.code, x.hint, x.location, x.type, x.character, x.target, (x.objectives || []).join(' '), (x.requirements || []).join(' '), x.save, (x.advice || []).join(' ')].filter(Boolean).join(' ');
   function uniq(arr) { return Array.from(new Set(arr.filter(Boolean))); }
 
   // ---------- Pages ----------
+  const REGION_COLORS = { 'lieu:vice-city': '#ff6f91', 'lieu:leonida-keys': '#4fc3ff', 'lieu:grassrivers': '#3fd6b0', 'lieu:port-gellhorn': '#b79cff', 'lieu:ambrosia': '#ffb25c', 'lieu:mount-kalaga': '#5fd38a' };
+  function ringHtml(p, cls) {
+    const C = 100.53;
+    return '<div class="ring ' + (cls || '') + '" role="img" aria-label="Progression ' + p + ' %"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="rp-bg" cx="20" cy="20" r="16"/><circle class="rp-fg" cx="20" cy="20" r="16" style="stroke-dasharray:' + C + ';stroke-dashoffset:' + (C * (1 - p / 100)).toFixed(2) + '"/></svg><div class="ring-txt"><b>' + p + '%</b><small>complété</small></div></div>';
+  }
+  function regionCard(p) {
+    const x = INDEX.get(p.id), done = isDone(p.id);
+    return '<div class="region-card item' + (done ? ' done' : '') + '" data-id="' + esc(p.id) + '" style="--rc:' + (REGION_COLORS[p.id] || 'var(--accent)') + '">' +
+      '<div class="rc-top"><button class="check" data-act="done" data-id="' + esc(p.id) + '" aria-pressed="' + done + '" aria-label="Marquer la région comme explorée">' + (done ? '✓' : '') + '</button>' +
+      '<div class="rc-name it-title" data-act="open" data-id="' + esc(p.id) + '">' + esc(p.name) + '</div>' +
+      '<button class="fav" data-act="fav" data-id="' + esc(p.id) + '" aria-pressed="' + isFav(p.id) + '" aria-label="Favori" style="width:30px;height:30px;font-size:16px">' + (isFav(p.id) ? '★' : '☆') + '</button></div>' +
+      '<div class="rc-sum">' + esc(p.summary || '') + '</div>' +
+      '<div class="rc-actions"><a class="btn small" href="#/carte/' + encodeURIComponent(p.id) + '">⌖ Voir sur la carte</a></div></div>';
+  }
   function pageExplorer() {
     const all = Array.from(INDEX.values());
     const d = all.filter((x) => isDone(x.id)).length;
     const favs = Object.keys(S.fav).length;
-    return '<section class="hero"><h1>Carnet Leonida</h1><p>Ton compagnon GTA VI <strong>100 % gratuit</strong> : aucun premium, aucun achat, aucune pub, aucun compte. Ta progression reste dans ce navigateur.</p>' +
-      '<div class="badges"><span class="badge free">Tout est gratuit</span><span class="badge">Hors ligne après la 1ʳᵉ ouverture</span><span class="badge">Export / import</span></div></section>' +
-      '<div class="statgrid"><div class="stat"><b>' + d + ' / ' + all.length + '</b><span class="small muted">éléments cochés</span>' + progressBar(d, all.length) + '</div>' +
-      '<div class="stat"><b>' + favs + '</b><span class="small muted">favoris</span><div class="small"><a href="#/parcours">Voir mon parcours →</a></div></div></div>' +
-      '<h2>Régions de Leonida</h2><p class="muted small">Les six régions présentées par le site officiel de Rockstar Games. Pas de carte du jeu incluse (aucune donnée cartographique vérifiée et libre de droits n\'a été intégrée).</p>' +
-      '<div class="list">' + D.places.map((p) => itemRow(INDEX.get(p.id))).join('') + '</div>' + srcLine('rockstar-leonida') +
-      '<h2>Outils</h2>' + toolsGrid(TOOLS.filter((t) => t.id !== 'sources').slice(0, 6)) + '<p><a class="btn" href="#/outils">Voir tous les outils →</a></p>' + footer();
+    const sug = suggestions()[0];
+    const started = d > 0;
+    const cats = [['missions', 'Missions'], ['trophees', 'Trophées'], ['coffres', 'Coffres'], ['completion', '100 %']];
+    return '<section class="hero"><div class="hero-top"><div><div class="eyebrow">GTA VI · Leonida</div><h1>Carnet Leonida</h1><p class="small">Ton compagnon <strong>100 % gratuit</strong> : aucun premium, aucun achat, aucune pub, aucun compte. Ta progression reste dans ce navigateur.</p></div>' + ringHtml(pct(d, all.length)) + '</div>' +
+      '<div class="badges"><span class="badge free">Tout est gratuit</span><span class="badge">Hors ligne après la 1ʳᵉ ouverture</span><span class="badge">Export / import</span><span class="badge coral">Carte interactive</span></div>' +
+      (sug ? '<div class="next-card"><div class="nx-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></div><div class="nx-body" data-act="open" data-id="' + esc(sug.x.id) + '"><small>' + (started ? 'Continuer' : 'Prochaine étape') + (sug.why ? ' · ' + esc(sug.why) : '') + '</small><strong>' + esc(sug.x.name) + '</strong></div><button class="check" data-act="done" data-id="' + esc(sug.x.id) + '" aria-pressed="' + isDone(sug.x.id) + '" aria-label="Marquer comme fait">' + (isDone(sug.x.id) ? '✓' : '') + '</button></div>' : '') +
+      '</section>' +
+      '<div class="quick">' +
+      '<a href="#/carte"><svg viewBox="0 0 24 24"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5 9 4z"/><path d="M9 4v13M15 6.5v13"/></svg>Carte</a>' +
+      '<a href="#/outil/missions"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Missions</a>' +
+      '<a href="#/outil/coffres"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg>Coffres</a>' +
+      '<a href="#/outil/assistant"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3L20 9l-4.3 3.8L17 18l-5-3-5 3 1.3-5.2L4 9l5.8-.7z"/></svg>Assistant</a></div>' +
+      '<div class="statgrid" style="margin-top:10px">' + cats.map(([id, lab]) => { const t = toolById(id); const it = toolItems(t) || []; const dd = it.filter((x) => isDone(x.id)).length; return '<a class="stat" href="#/outil/' + id + '"><b>' + dd + ' / ' + it.length + '</b><span class="small muted">' + lab + '</span>' + progressBar(dd, it.length) + '</a>'; }).join('') +
+      '</div>' +
+      '<div class="statgrid" style="margin-top:8px"><a class="stat" href="#/parcours"><b>' + favs + '</b><span class="small muted">favoris · voir mon parcours →</span></a>' +
+      '<a class="stat" href="#/outil/planificateur"><b>' + S.routes.length + '</b><span class="small muted">tournée' + (S.routes.length > 1 ? 's' : '') + ' d\'exploration →</span></a></div>' +
+      '<div class="sec-head"><h2>Régions de Leonida</h2><a href="#/carte">Ouvrir la carte →</a></div><p class="muted small">Les six régions présentées par le site officiel de Rockstar Games, sur une carte schématique non officielle.</p>' +
+      '<div class="region-grid">' + D.places.map(regionCard).join('') + '</div>' + srcLine('rockstar-leonida') +
+      '<div class="sec-head"><h2>Outils</h2><a href="#/outils">Tout voir →</a></div>' + toolsGrid(TOOLS.filter((t) => t.id !== 'sources' && t.id !== 'carte').slice(0, 6)) + footer();
   }
   function toolCount(t) {
     if (t.kind === 'routes') return S.routes.length + ' tournée' + (S.routes.length > 1 ? 's' : '');
     if (t.kind === 'collections') return S.collections.length + '';
     if (t.kind === 'goals') return S.goals.length + '';
     if (t.kind === 'custom') { const n = S.custom.filter((c) => c.cat === t.cat).length; return n ? n + ' fiche' + (n > 1 ? 's' : '') : 'à compléter'; }
-    if (t.kind === 'map') return D.places.length + S.places.length + '';
+    if (t.kind === 'map') return D.places.length + ' régions' + (S.places.length ? ' · ' + S.places.length + ' perso' : '');
     const items = toolItems(t);
     if (!items) return '';
     return items.filter((x) => isDone(x.id)).length + '/' + items.length;
@@ -203,7 +242,8 @@
     }
   }
   function toolsGrid(list) {
-    return '<div class="grid">' + list.map((t) => '<a class="tile' + (t.kind === 'custom' ? ' todo' : '') + '" href="#/outil/' + t.id + '"><span class="count">' + esc(toolCount(t)) + '</span><span class="ico" aria-hidden="true">' + t.icon + '</span><strong>' + esc(t.title) + '</strong><small>' + esc(t.desc) + '</small></a>').join('') + '</div>';
+    return '<div class="grid">' + list.map((t) => { const it = toolItems(t); const mini = it && it.length ? '<span class="mini"><i style="width:' + pct(it.filter((x) => isDone(x.id)).length, it.length) + '%"></i></span>' : '';
+      return '<a class="tile' + (t.kind === 'custom' ? ' todo' : '') + '" href="#/outil/' + t.id + '"><span class="count">' + esc(toolCount(t)) + '</span><span class="ico" aria-hidden="true">' + t.icon + '</span><strong>' + esc(t.title) + '</strong><small>' + esc(t.desc) + '</small>' + mini + '</a>'; }).join('') + '</div>';
   }
   function pageOutils() {
     return '<h1>Outils</h1><p class="muted small">Tous les outils sont gratuits et débloqués. Les tuiles en pointillés attendent des données vérifiées.</p>' + toolsGrid(TOOLS) + footer();
@@ -228,7 +268,7 @@
     if (t.id === 'triches') html += '<div class="notice small">Selon la source, utiliser une triche désactive la sauvegarde et les trophées. « TBA » = information pas encore publiée par la source.</div>';
     if (t.spoilers && S.settings.hideSpoilers && items.some(isSpoiler)) html += '<p class="small muted">Spoilers masqués : touche un texte flouté pour le lire. <button class="btn small" data-act="spoilers-off">Tout afficher</button></p>';
     html += filterBar(t.id, groups, extra);
-    html += '<div class="list">' + (shown.length ? shown.map((x) => itemRow(x)).join('') : '<div class="empty">Aucun résultat.</div>') + '</div>';
+    html += '<div class="list cols">' + (shown.length ? shown.map((x) => itemRow(x, { q: (ui[t.id] || {}).q })).join('') : '<div class="empty">Aucun résultat.</div>') + '</div>';
     html += srcLine(items[0] && items[0].source);
     return html + footer();
   }
@@ -300,18 +340,7 @@
       (items.length ? filterBar(t.id, groups) : '') + customEditor(t.cat, shown) + footer();
   }
 
-  function pageMap() {
-    const t = toolById('carte');
-    const mine = S.places.map((p) => INDEX.get(p.id));
-    return '<h1>' + esc(t.title) + '</h1>' +
-      '<div class="notice"><strong>Carte interactive : données à compléter.</strong> Aucune carte ni coordonnée du jeu n\'est incluse : ce prototype n\'utilise que des données publiques vérifiables et n\'intègre pas de fond de carte sous licence. Tu peux créer tes propres repères (sans coordonnées) et les organiser par région.</div>' +
-      '<h2>Régions officielles</h2><div class="list">' + D.places.map((p) => itemRow(INDEX.get(p.id))).join('') + '</div>' + srcLine('rockstar-leonida') +
-      '<h2>Mes repères (' + mine.length + ')</h2><form class="card" data-form="place"><label class="lbl">Nom du repère</label><input type="text" name="name" required maxlength="120" placeholder="Ex. : planque repérée près du port">' +
-      '<label class="lbl">Région</label><select name="region" class="searchbox">' + D.places.map((p) => '<option>' + esc(p.name) + '</option>').join('') + '<option>Autre</option></select>' +
-      '<label class="lbl">Note</label><input type="text" name="note" maxlength="300" placeholder="Repère visuel, accès…">' +
-      '<div class="row" style="margin-top:8px"><button class="btn primary" type="submit">Ajouter le repère</button></div></form>' +
-      '<div class="list">' + (mine.length ? mine.map((x) => itemRow(x)).join('') : '<div class="empty">Aucun repère perso.</div>') + '</div>' + footer();
-  }
+  function pageMap() { LC_MAP.setCtx(getMapCtx()); return LC_MAP.html(); }
 
   // ----- Collections -----
   function pageCollections(id) {
@@ -402,7 +431,7 @@
     const types = uniq(all.map((x) => x._type));
     const shown = st.q || st.group || st.status !== 'all' ? applyFilters('recherche', all, (x) => x._type, (x) => x.name + ' ' + textOf(x)) : [];
     return '<h1>Recherche</h1>' + filterBar('recherche', types) +
-      (shown.length ? '<p class="small muted">' + shown.length + ' résultat' + (shown.length > 1 ? 's' : '') + '</p><div class="list">' + shown.slice(0, 200).map((x) => '<div><div class="small muted" style="margin:4px 0 2px 4px">' + esc(x._type) + '</div>' + itemRow(x) + '</div>').join('') + (shown.length > 200 ? '<p class="small muted">Affichage limité aux 200 premiers résultats : précise ta recherche.</p>' : '') + '</div>'
+      (shown.length ? '<p class="small muted">' + shown.length + ' résultat' + (shown.length > 1 ? 's' : '') + '</p><div class="list">' + shown.slice(0, 200).map((x) => '<div><div class="small muted" style="margin:4px 0 2px 4px">' + esc(x._type) + '</div>' + itemRow(x, { q: st.q }) + '</div>').join('') + (shown.length > 200 ? '<p class="small muted">Affichage limité aux 200 premiers résultats : précise ta recherche.</p>' : '') + '</div>'
         : '<div class="empty">' + (st.q || st.group ? 'Aucun résultat.' : 'Tape un mot (mission, trophée, code, personnage…) ou choisis un type.') + '</div>') + footer();
   }
 
@@ -410,12 +439,12 @@
     const counts = [['Personnages', D.characters.length], ['Régions', D.places.length], ['Missions', D.missions.length], ['Trophées', D.trophies.length], ['Codes de triche', D.cheats.length], ['Coffres', D.safes.length], ['Critères 100 %', D.hundred.length], ['Points de non-retour / sauvegardes', D.missables.length], ['Fins', D.endings.length], ['Niveaux de profil criminel', D.profile.length], ['Armes uniques', D.weapons.length], ['Défis cités', D.challenges.length]];
     return '<h1>Sources et données</h1><p class="small">Chaque donnée vient d\'une source publique, citée avec son lien. Les textes descriptifs en français sont des résumés ; les noms de missions, trophées, armes et codes sont repris tels que publiés (en anglais).</p>' +
       '<h2>Données incluses</h2><div class="card"><dl class="kv">' + counts.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + v + '</dd>').join('') + '</dl></div>' +
-      '<h2>Données à compléter</h2><ul class="small"><li>Missions du chapitre 5 (absentes de la source au 17 déc. 2026).</li><li>Véhicules (aucune liste vérifiée incluse).</li><li>Liste complète des défis.</li><li>Bestiaire, outils et équipement, accessoires.</li><li>Carte interactive et coordonnées.</li><li>Combinaisons de triches marquées « TBA » par la source.</li><li>Coffres : liste en cours côté source.</li></ul>' +
+      '<h2>Données à compléter</h2><ul class="small"><li>Missions du chapitre 5 (absentes de la source au 17 déc. 2026).</li><li>Véhicules (aucune liste vérifiée incluse).</li><li>Liste complète des défis.</li><li>Bestiaire, outils et équipement, accessoires.</li><li>Coordonnées officielles des lieux sur la carte (la carte intégrée est schématique : repères regroupés par région).</li><li>Combinaisons de triches marquées « TBA » par la source.</li><li>Coffres : liste en cours côté source.</li></ul>' +
       '<h2>Sources</h2><div class="list">' + Object.keys(D.sources).map((k) => '<div class="card small"><a href="' + esc(D.sources[k].url) + '" target="_blank" rel="noopener noreferrer">' + esc(D.sources[k].name) + '</a></div>').join('') + '</div>' + footer();
   }
 
   function footer() {
-    return '<div class="footer-note">Carnet Leonida est un projet de fans, non officiel, sans lien avec Rockstar Games ni Take-Two Interactive. Grand Theft Auto, GTA et Grand Theft Auto VI sont des marques de Take-Two Interactive, citées seulement pour nommer le jeu. Aucun contenu graphique du jeu n\'est utilisé. Version ' + APP_VERSION + ' — prototype local, non publié.</div>';
+    return '<div class="footer-note">Carnet Leonida est un projet de fans, non officiel, sans lien avec Rockstar Games ni Take-Two Interactive. Grand Theft Auto, GTA et Grand Theft Auto VI sont des marques de Take-Two Interactive, citées seulement pour nommer le jeu. Aucun contenu graphique du jeu n\'est utilisé. Version ' + APP_VERSION + ' — disponible gratuitement en ligne, fonctionne aussi hors ligne.</div>';
   }
 
   // ---------- Fiche détail ----------
@@ -449,6 +478,7 @@
       '<label class="lbl">Collections' + (inCols.length ? ' : ' + esc(inCols.join(', ')) : '') + '</label>' +
       (S.collections.length ? '<div class="chips">' + S.collections.map((c) => '<button class="chip" data-act="toggle-in-collection" data-id="' + c.id + '" data-ref="' + esc(x.id) + '" aria-pressed="' + c.items.includes(x.id) + '">' + esc(c.name) + '</button>').join('') + '</div>' : '<p class="small muted">Aucune collection. <a href="#/outil/collections" data-act="close-sheet">Créer une collection</a></p>') +
       '<label class="lbl">Tournées</label>' + (S.routes.length ? '<div class="chips">' + S.routes.map((r) => '<button class="chip" data-act="add-to-route" data-id="' + r.id + '" data-ref="' + esc(x.id) + '">+ ' + esc(r.name) + '</button>').join('') + '</div>' : '<p class="small muted">Aucune tournée. <a href="#/outil/planificateur" data-act="close-sheet">Créer une tournée</a></p>') +
+      (window.LC_MAP && (LC_MAP.setCtx(getMapCtx()), LC_MAP.hasPin(x.id)) ? '<div class="row" style="margin-top:10px"><a class="btn small" href="#/carte/' + encodeURIComponent(x.id) + '" data-act="close-sheet">⌖ Voir sur la carte</a></div>' : '') +
       (x._custom ? '<div class="row" style="margin-top:12px"><button class="btn small danger" data-act="del-custom" data-id="' + esc(x.id) + '">Supprimer cette fiche perso</button></div>' : '') +
       srcLine(x.source) + '</div>';
   }
@@ -498,14 +528,26 @@
   // ---------- Routeur ----------
   function parseHash() { const h = location.hash.replace(/^#\/?/, ''); return h.split('/').filter(Boolean).map(decodeURIComponent); }
   let lastRoute = '';
+  function updateHeaderProgress() {
+    const all = INDEX.size; let d = 0; for (const id of INDEX.keys()) if (S.done[id]) d++;
+    const p = pct(d, all); const ring = $('#hdrRing'); if (ring) ring.style.strokeDashoffset = (100.53 * (1 - p / 100)).toFixed(2);
+    const t = $('#hdrPct'); if (t) t.textContent = p + '%';
+    const hp = $('#hdrProg'); if (hp) hp.setAttribute('aria-label', 'Progression globale : ' + p + ' %');
+  }
+  let _mapCtx = null;
+  function getMapCtx() {
+    if (!_mapCtx) _mapCtx = { D, INDEX, get S() { return S; }, set S(v) { S = v; }, isDone, isFav, save, esc, norm, uid, pct, toast, itemRow, subtitle, srcLine, progressBar, footer, reindexCustom, render: () => render(), highlight };
+    return _mapCtx;
+  }
   function render() {
     reindexCustom();
     const p = parseHash();
     let html = '', title = 'Carnet Leonida', tab = 'explorer', back = false;
     if (p[0] === 'parcours') { html = pageParcours(); title = 'Mon parcours'; tab = 'parcours'; }
-    else if (p[0] === 'decouvrir') { html = pageDecouvrir(); title = 'Découvrir'; tab = 'decouvrir'; }
+    else if (p[0] === 'decouvrir') { html = pageDecouvrir(); title = 'Découvrir'; tab = 'decouvrir'; back = true; }
     else if (p[0] === 'outils') { html = pageOutils(); title = 'Outils'; tab = 'outils'; }
     else if (p[0] === 'recherche') { html = pageSearch(); title = 'Recherche'; tab = 'recherche'; }
+    else if (p[0] === 'carte') { html = pageMap(); title = 'Carte'; tab = 'carte'; if (p[1]) back = true; }
     else if (p[0] === 'outil' && toolById(p[1])) {
       const t = toolById(p[1]); title = t.title; tab = 'outils'; back = true;
       if (t.kind === 'list') html = pageList(t);
@@ -515,7 +557,7 @@
       else if (t.kind === 'challenges') html = pageChallenges();
       else if (t.kind === 'profile') html = pageProfile();
       else if (t.kind === 'custom') html = pageCustom(t);
-      else if (t.kind === 'map') html = pageMap();
+      else if (t.kind === 'map') { html = pageMap(); tab = 'carte'; }
       else if (t.kind === 'sources') html = pageSources();
       else if (t.kind === 'collections') html = pageCollections(p[2]);
       else if (t.kind === 'routes') html = pageRoutes(p[2]);
@@ -528,12 +570,48 @@
     const active = document.activeElement;
     const focusSel = active && active.dataset && active.dataset.filterQ ? active.dataset.filterQ : null;
     const caret = focusSel ? active.selectionStart : null;
+    const isMap = /map-page/.test(html.slice(0, 40));
+    if (!isMap && window.LC_MAP) LC_MAP.unmount();
     view.innerHTML = html;
+    if (isMap) LC_MAP.mount(getMapCtx(), (p[0] === 'carte' && p[1]) ? p[1] : (p[0] === 'outil' && p[1] === 'carte' && p[2]) ? p[2] : null);
+    view.classList.remove('view-anim'); if (routeKey !== lastRoute) { void view.offsetWidth; view.classList.add('view-anim'); }
+    updateHeaderProgress();
     $('#pageTitle').textContent = title;
     $('#btnBack').hidden = !back;
     document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
     if (routeKey !== lastRoute) { window.scrollTo(0, 0); lastRoute = routeKey; } else window.scrollTo(0, y);
     if (focusSel) { const inp = view.querySelector('[data-filter-q="' + focusSel + '"]'); if (inp) { inp.focus(); try { inp.setSelectionRange(caret, caret); } catch (e) {} } }
+  }
+
+  // Mise à jour ciblée après coche / favori (évite de reconstruire toute la page)
+  function currentFilterStatus() {
+    const p = parseHash();
+    const key = p[0] === 'outil' ? p[1] : p[0] === 'recherche' ? 'recherche' : null;
+    return key && ui[key] ? ui[key].status : 'all';
+  }
+  function patchToggle(id) {
+    const st = currentFilterStatus();
+    if (st === 'todo' || st === 'done' || st === 'fav') return false; // la liste filtrée change : rendu complet
+    if (parseHash()[0] === 'parcours' || (parseHash()[0] === 'outil' && ['assistant'].includes(parseHash()[1]))) return false;
+    const done = isDone(id), fav = isFav(id);
+    document.querySelectorAll('.item[data-id="' + CSS.escape(id) + '"]').forEach((row) => {
+      row.classList.toggle('done', done);
+      const c = row.querySelector('.check[data-act="done"]'); if (c) { c.setAttribute('aria-pressed', String(done)); c.textContent = done ? '✓' : ''; }
+      const f = row.querySelector('.fav[data-act="fav"]'); if (f) { f.setAttribute('aria-pressed', String(fav)); f.textContent = fav ? '★' : '☆'; }
+    });
+    // widget « Continuer » et autres boutons
+    document.querySelectorAll('.next-card .check[data-id="' + CSS.escape(id) + '"]').forEach((c) => { c.setAttribute('aria-pressed', String(done)); c.textContent = done ? '✓' : ''; });
+    return true;
+  }
+  function updateLive() {
+    updateHeaderProgress();
+    // compteur d'en-tête de liste
+    const lc = view.querySelector('[data-lh-count]');
+    if (lc) {
+      const ids = Array.from(view.querySelectorAll('.list .item[data-id]')).map((r) => r.dataset.id);
+      const m = lc.textContent.match(/\/ (\d+) faits/);
+      if (m && ids.length === +m[1]) { const d = ids.filter(isDone).length; lc.textContent = d + ' / ' + ids.length + ' faits (' + pct(d, ids.length) + ' %)'; const bar = view.querySelector('[data-lh-bar]'); if (bar) { bar.setAttribute('aria-valuenow', pct(d, ids.length)); bar.firstElementChild.style.width = pct(d, ids.length) + '%'; } }
+    }
   }
 
   // ---------- Événements ----------
@@ -547,10 +625,10 @@
     if (el.dataset.filterS !== undefined) { const k = el.dataset.filterS; (ui[k] = ui[k] || { q: '', group: '', status: 'all' }).status = el.dataset.val; render(); return; }
     if (el.dataset.wtab) { (ui.armes = ui.armes || { q: '', group: '', status: 'all' }).tab = el.dataset.wtab; render(); return; }
     const act = el.dataset.act, id = el.dataset.id;
-    if (el.tagName === 'A') e.preventDefault();
+    if (el.tagName === 'A' && !(el.getAttribute('href') || '').startsWith('#/')) e.preventDefault();
     switch (act) {
-      case 'done': toggleDone(id); render(); refreshSheet(); break;
-      case 'fav': toggleFav(id); render(); refreshSheet(); break;
+      case 'done': toggleDone(id); toast(isDone(id) ? '✓ Coché' : 'Décoché'); if (!patchToggle(id)) render(); else updateLive(); refreshSheet(); if (window.LC_MAP && LC_MAP.isMounted()) LC_MAP.refresh(); break;
+      case 'fav': toggleFav(id); toast(isFav(id) ? '★ Ajouté aux favoris' : 'Retiré des favoris'); if (!patchToggle(id)) render(); else updateLive(); refreshSheet(); if (window.LC_MAP && LC_MAP.isMounted()) LC_MAP.refresh(); break;
       case 'open': openDetail(id); break;
       case 'reveal': el.classList.remove('spoilerbox'); break;
       case 'close-sheet': if (sheet.open) sheet.close(); break;
@@ -578,9 +656,10 @@
       case 'del-custom': if (confirm('Supprimer cette fiche perso ?')) { S.custom = S.custom.filter((c) => c.id !== id); S.places = S.places.filter((c) => c.id !== id); delete S.done[id]; delete S.fav[id]; save(); reindexCustom(); if (sheet.open) sheet.close(); render(); } break;
     }
   });
+  let filterTimer = 0;
   document.addEventListener('input', (e) => {
     const t = e.target;
-    if (t.dataset.filterQ !== undefined) { const k = t.dataset.filterQ; (ui[k] = ui[k] || { q: '', group: '', status: 'all' }).q = t.value; render(); }
+    if (t.dataset.filterQ !== undefined) { const k = t.dataset.filterQ; (ui[k] = ui[k] || { q: '', group: '', status: 'all' }).q = t.value; clearTimeout(filterTimer); filterTimer = setTimeout(render, 130); }
     if (t.dataset.note) { const v = t.value; if (v.trim()) S.notes[t.dataset.note] = v; else delete S.notes[t.dataset.note]; save(); }
     if (t.dataset.pickq !== undefined) { renderPicker(t.value); }
   });
@@ -602,7 +681,7 @@
     if (kind === 'stop') { const r = S.routes.find((r) => r.id === f.dataset.id); if (r) r.stops.push({ id: uid('s'), ref: null, label: String(fd.get('label')).trim(), done: false }); }
     save(); reindexCustom(); render();
   });
-  $('#btnBack').addEventListener('click', () => { const p = parseHash(); if (p[2]) location.hash = '#/outil/' + p[1]; else if (history.length > 1) history.back(); else location.hash = '#/outils'; });
+  $('#btnBack').addEventListener('click', () => { const p = parseHash(); if (p[0] === 'carte' && p[1]) { location.hash = '#/carte'; return; } if (p[2]) location.hash = '#/outil/' + p[1]; else if (history.length > 1) history.back(); else location.hash = '#/outils'; });
   $('#btnSettings').addEventListener('click', openSettings);
   sheet.addEventListener('close', () => { openId = null; render(); });
   sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });

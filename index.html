@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1413">
-<meta name="description" content="Carnet Leonida : compagnon GTA VI gratuit, non officiel, sans premium, sans pub et sans compte. Prototype local.">
+<meta name="theme-color" content="#070b12">
+<meta name="description" content="Carnet Leonida : compagnon GTA VI gratuit, non officiel, sans premium, sans pub et sans compte, avec carte schématique interactive de Leonida. Projet de fans.">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Carnet Leonida — compagnon GTA VI gratuit (non officiel)</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -15,24 +16,29 @@
 </head>
 <body>
 <header class="topbar">
-  <button class="iconbtn back" id="btnBack" aria-label="Retour" hidden>‹</button>
-  <div class="brand">
+  <button class="iconbtn back" id="btnBack" aria-label="Retour" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <a class="brand" href="#/" aria-label="Accueil Carnet Leonida">
     <span class="brand-mark" aria-hidden="true"></span>
     <div><strong id="pageTitle">Carnet Leonida</strong><small>Compagnon GTA VI · gratuit · non officiel</small></div>
-  </div>
-  <button class="iconbtn" id="btnSettings" aria-label="Réglages et sauvegarde">⚙</button>
+  </a>
+  <button class="hdr-prog" id="hdrProg" data-act="settings" aria-label="Progression globale" title="Progression globale">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><circle class="rp-bg" cx="20" cy="20" r="16"/><circle class="rp-fg" id="hdrRing" cx="20" cy="20" r="16"/></svg>
+    <span id="hdrPct">0%</span>
+  </button>
+  <button class="iconbtn" id="btnSettings" aria-label="Réglages et sauvegarde"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
 <main id="view" tabindex="-1"></main>
 <nav class="tabbar" aria-label="Navigation principale">
-  <a href="#/" data-tab="explorer"><span aria-hidden="true">◎</span>Explorer</a>
-  <a href="#/parcours" data-tab="parcours"><span aria-hidden="true">➤</span>Mon parcours</a>
-  <a href="#/decouvrir" data-tab="decouvrir"><span aria-hidden="true">❖</span>Découvrir</a>
-  <a href="#/outils" data-tab="outils"><span aria-hidden="true">▦</span>Outils</a>
-  <a href="#/recherche" data-tab="recherche"><span aria-hidden="true">⌕</span>Recherche</a>
+  <a href="#/" data-tab="explorer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Explorer</span></a>
+  <a href="#/carte" data-tab="carte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5 9 4z"/><path d="M9 4v13M15 6.5v13"/></svg><span>Carte</span></a>
+  <a href="#/parcours" data-tab="parcours"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/></svg><span>Parcours</span></a>
+  <a href="#/outils" data-tab="outils"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg><span>Outils</span></a>
+  <a href="#/recherche" data-tab="recherche"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span>Recherche</span></a>
 </nav>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
 <script src="data.js"></script>
+<script src="map.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
